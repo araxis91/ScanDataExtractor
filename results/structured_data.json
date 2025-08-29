@@ -1,13 +1,19 @@
 {
   "document_path": "./input/document.png",
   "extracted_fields": {
-    "taxpayer_name": "ОПОВ ОС\n\nоо",
-    "kved_code": "1041"
+    "tax_period": "2022",
+    "taxpayer_name": "Звітна нова\nФІЗИЧНОЇ ОСОБИ",
+    "tax_address": "Звітна нова",
+    "kved_code": "47.72",
+    "kved_name": "1 47.72 Роздрібна торгівля взуттям і шкіряними виробами в спеціалізованих магазинах",
+    "registration_number": "2051606240",
+    "phone": "2051606240",
+    "year": "2022"
   },
   "tables": [],
   "processing_stats": {
-    "text_length": 2733,
+    "text_length": 2411,
     "num_tables": 0,
-    "num_fields": 2
+    "num_fields": 8
   }
 }

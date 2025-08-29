@@ -123,6 +123,22 @@ class DocumentPreprocessor:
             return resized
         return image
         
+    def resize_for_ocr_conservative(self, image: np.ndarray) -> np.ndarray:
+        """Conservative resize that only upscales small images."""
+        height, width = image.shape[:2]
+        
+        # Only resize if image is too small (less than 1500px width)
+        if width < 3000:
+            scale_factor = 3000 / width
+            new_width = int(width * scale_factor)
+            new_height = int(height * scale_factor)
+            resized = cv2.resize(image, (new_width, new_height), interpolation=cv2.INTER_CUBIC)
+            logger.debug(f"Upscaled image from {width}x{height} to {new_width}x{new_height}")
+            return resized
+        else:
+            logger.debug("Image size sufficient, no resize needed")
+            return image
+        
     def clean_table_borders(self, image: np.ndarray) -> np.ndarray:
         """Apply morphological operations to clean table borders."""
         # Create morphological kernels
@@ -141,7 +157,7 @@ class DocumentPreprocessor:
         return cleaned
         
     def preprocess_image(self, image_path: str) -> np.ndarray:
-        """Complete preprocessing pipeline."""
+        """Complete preprocessing pipeline with gentle approach."""
         logger.info(f"Starting preprocessing of {image_path}")
         
         # Load image
@@ -149,28 +165,48 @@ class DocumentPreprocessor:
         if image is None:
             raise ValueError(f"Could not load image: {image_path}")
             
-        # Preprocessing steps
+        # Step 1: Convert to grayscale
         gray = self.convert_to_grayscale(image)
-        denoised = self.denoise_image(gray, method='gaussian')
-        deskewed = self.deskew_image(denoised)
-        resized = self.resize_for_ocr(deskewed)
-        binary = self.apply_thresholding(resized, method='otsu')
-        cleaned = self.clean_table_borders(binary)
+        logger.debug(f"Converted to grayscale: {gray.shape}")
         
-        logger.info("Preprocessing completed")
-        return cleaned
+        # Step 2: Gentle denoising only if image is very noisy
+        # Check if denoising is needed by analyzing image variance
+        image_variance = np.var(gray)
+        if image_variance < 100:  # Very low variance indicates noise
+            denoised = self.denoise_image(gray, method='bilateral')
+            logger.debug("Applied gentle denoising")
+        else:
+            denoised = gray
+            logger.debug("Skipped denoising - image quality sufficient")
+        
+        # Step 3: Detect and correct skew only if significant
+        angle = self.detect_skew_angle(denoised)
+        if abs(angle) > 1.0:  # Only correct significant skew
+            deskewed = self.deskew_image(denoised)
+            logger.debug(f"Corrected skew: {angle:.2f} degrees")
+        else:
+            deskewed = denoised
+            logger.debug("Skipped deskewing - angle too small")
+        
+        # Step 4: Resize for optimal OCR (conservative scaling)
+        resized = self.resize_for_ocr_conservative(deskewed)
+        
+        # Step 5: Return processed image WITHOUT aggressive thresholding
+        # Let Tesseract handle its own binarization
+        logger.info("Preprocessing completed with conservative approach")
+        return resized
 
 
 class OCRExtractor:
     """Handle OCR text extraction with Ukrainian language support."""
     
     def __init__(self):
-        # Try different OCR configurations for better results
+        # OCR configurations optimized for document tables
         self.configs = [
-            '--oem 3 --psm 6 -l ukr+eng',  # Default: uniform text block
-            '--oem 3 --psm 4 -l ukr+eng',  # Single column text
-            '--oem 3 --psm 3 -l ukr+eng',  # Fully automatic page segmentation
-            '--oem 3 --psm 12 -l ukr+eng', # Sparse text, no OSD
+            '--oem 3 --psm 3 -l ukr+eng',   # Fully automatic - best for mixed text/tables
+            '--oem 3 --psm 6 -l ukr+eng',   # Uniform text block
+            '--oem 3 --psm 4 -l ukr+eng',   # Single column of text
+            '--oem 3 --psm 1 -l ukr+eng',   # Automatic page segmentation with OSD
         ]
         self.config = self.configs[0]
         
@@ -465,18 +501,44 @@ class UkrainianDocumentParser:
         """Process a single document through the complete pipeline."""
         logger.info(f"Processing document: {input_path}")
         
-        # Step 1: Preprocess image
-        processed_image = self.preprocessor.preprocess_image(input_path)
+        # Step 1: Try original image first (often best for good quality scans)
+        original_image = cv2.imread(input_path)
+        original_gray = cv2.cvtColor(original_image, cv2.COLOR_BGR2GRAY)
         
-        # Save processed image for debugging
-        self.output_manager.save_processed_image(processed_image)
+        logger.info("Testing original image quality...")
+        original_text = self.ocr_extractor.extract_text(original_gray)
+        original_data = self.ocr_extractor.extract_data_with_boxes(original_gray)
         
-        # Step 2: OCR extraction
-        ocr_text = self.ocr_extractor.extract_text(processed_image)
-        ocr_data = self.ocr_extractor.extract_data_with_boxes(processed_image)
+        # Step 2: Try preprocessing if original results are poor
+        if len(original_text.strip()) < 200:  # Poor OCR results
+            logger.info("Original image quality poor, trying preprocessing...")
+            processed_image = self.preprocessor.preprocess_image(input_path)
+            
+            processed_text = self.ocr_extractor.extract_text(processed_image)
+            processed_data = self.ocr_extractor.extract_data_with_boxes(processed_image)
+            
+            # Use whichever produces better results
+            if len(processed_text) > len(original_text):
+                logger.info("Preprocessing improved results")
+                ocr_text = processed_text
+                ocr_data = processed_data
+                final_image = processed_image
+            else:
+                logger.info("Original image was better than preprocessed")
+                ocr_text = original_text
+                ocr_data = original_data
+                final_image = original_gray
+        else:
+            logger.info("Original image quality sufficient, skipping preprocessing")
+            ocr_text = original_text
+            ocr_data = original_data
+            final_image = original_gray
+        
+        # Save the final processed image for debugging
+        self.output_manager.save_processed_image(final_image)
         
         # Step 3: Table detection
-        table_cells = self.table_detector.extract_table_cells(processed_image, ocr_data)
+        table_cells = self.table_detector.extract_table_cells(final_image, ocr_data)
         
         # Step 4: Data structuring
         structured_fields = self.data_structurer.extract_all_fields(ocr_text)

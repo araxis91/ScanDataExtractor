@@ -4,7 +4,7 @@ A comprehensive Python application for processing scanned Ukrainian tax document
 
 ## Features
 
-- **Advanced Image Preprocessing**: Grayscale conversion, denoising, thresholding, automatic deskewing, and DPI optimization
+- **Smart Image Preprocessing**: Intelligent preprocessing that tests original image quality first, only applying transformations when needed
 - **Multi-language OCR**: Ukrainian and English text recognition using Tesseract
 - **Table Detection**: Automatic detection and extraction of table structures
 - **Field Extraction**: Structured extraction of key document fields using regex patterns
@@ -134,12 +134,12 @@ The application automatically extracts the following Ukrainian tax document fiel
 The application uses a modular design with the following components:
 
 ### DocumentPreprocessor
-- Image grayscale conversion
-- Noise reduction (Gaussian, median, bilateral filtering)
-- Automatic skew detection and correction
-- Binary thresholding (Otsu, adaptive)
-- DPI optimization for OCR
-- Morphological operations for table border cleaning
+- **Smart Processing**: Tests original image quality first
+- Conservative preprocessing approach to avoid over-processing
+- Automatic skew detection and correction (only when needed)
+- Gentle noise reduction when required
+- Intelligent image scaling for optimal OCR
+- Fallback to original image when preprocessing degrades quality
 
 ### OCRExtractor
 - Text extraction with Ukrainian language support
