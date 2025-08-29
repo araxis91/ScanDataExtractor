@@ -1,0 +1,13 @@
+{
+  "document_path": "./input/document.png",
+  "extracted_fields": {
+    "taxpayer_name": "ОПОВ ОС\n\nоо",
+    "kved_code": "1041"
+  },
+  "tables": [],
+  "processing_stats": {
+    "text_length": 2733,
+    "num_tables": 0,
+    "num_fields": 2
+  }
+}

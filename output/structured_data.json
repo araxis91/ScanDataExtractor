@@ -1,0 +1,13 @@
+{
+  "document_path": "input/1_2-1.png",
+  "extracted_fields": {
+    "taxpayer_name": "НИ СК\n\nСо",
+    "kved_code": "9141"
+  },
+  "tables": [],
+  "processing_stats": {
+    "text_length": 2805,
+    "num_tables": 0,
+    "num_fields": 2
+  }
+}
